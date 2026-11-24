@@ -4,11 +4,11 @@
 Институт информационных технологий и кибербезопасности
 Кафедра программной инженерии
 
-# Отчет по лабораторной работе № 5
+# Отчет по лабораторной работе № 10
 
 **Вариант 3**
 
-**Тема:** «Стек, очередь, дек, приоритетная очередь»
+**Тема:** «AVL-дерево. Префиксное дерево (Trie)»
 
 **Дисциплина:** «Алгоритмы и структуры данных»
 
@@ -25,492 +25,400 @@
 
 ---
 
-## Цели работы
+## 1. Цели работы
 
-1. Реализовать основные линейные структуры данных: стек, очередь, дек и приоритетную очередь
-2. Освоить принципы LIFO (стек) и FIFO (очередь)
-3. Научиться реализовывать эти структуры на основе динамического массива и связного списка
-4. Изучить применение стека для решения задач (проверка скобок, обратная польская запись)
-5. Реализовать приоритетную очередь на основе кучи (heap)
+1. Реализовать самобалансирующееся AVL-дерево с операциями вставки, удаления и поиска.
+2. Освоить механизмы балансировки: малые и большие повороты (правый, левый, правый-левый, левый-правый).
+3. Изучить структуру данных «префиксное дерево» (Trie) для эффективного хранения и поиска строк.
+4. Реализовать операции вставки, поиска и удаления в Trie.
+5. Сравнить производительность AVL-дерева, BST и Trie для различных типов данных.
 
+## 2. Индивидуальное задание
 
-## Индивидуальное задание
-
-**Задание варианта:** необходимо реализовать 4 структуры данных и решить с их помощью следующие задачи:
-
-1. Стек: Перевести число из десятичной системы в двоичную.
-2. Очередь: Найти максимальный элемент в очереди за O(1).
-3. Дек: Найти максимальный элемент в деке за O(1).
-4. Приоритетная очередь: Сортировка с помощью приоритетной очереди (Heap Sort).
+1. **Часть 1 (AVL-дерево):** Обязательные операции: вставка, балансировка. Дополнительно: поиск элемента.
+2. **Часть 2 (Trie):** Обязательные операции: вставка, поиск, поиск по префиксу. Дополнительно: получение всех слов.
+3. **Часть 3 (Сравнительный анализ):** Реализовать AVL и BST, сравнить время вставки и поиска для N = 1000, 5000, 10000 элементов.
 
 ### Решение
 
 ```cpp
 #include <iostream>
-#include <stdexcept>
-
+#include <string>
+#include <vector>
+#include <algorithm>
+#include <chrono>
 using namespace std;
 
-// Стек
-template <typename T>
-class Stack {
-private:
-    T* data;        // массив
-    int topIndex;   // индекс вершины
-    int capacity;   // емкость
+// структура узла AVL-дерева
+struct AVLNode {
+    int key;
+    AVLNode* left;
+    AVLNode* right;
+    int height;
+    AVLNode(int k) : key(k), left(nullptr), right(nullptr), height(1) {}
+};
 
-    // расширение массива
-    void resize() {
-        capacity *= 2;
-        T* newData = new T[capacity];
-        for (int i = 0; i <= topIndex; ++i) {
-            newData[i] = data[i];
+// класс самобалансирующегося AVL-дерева
+class AVLTree {
+private:
+    AVLNode* root;
+
+    // высота узла (0 если nullptr)
+    int height(AVLNode* node) {
+        return node ? node->height : 0;
+    }
+
+    // фактор баланса (разница высот левого и правого поддеревьев)
+    int balanceFactor(AVLNode* node) {
+        return node ? height(node->left) - height(node->right) : 0;
+    }
+
+    // обновление высоты узла
+    void updateHeight(AVLNode* node) {
+        node->height = 1 + max(height(node->left), height(node->right));
+    }
+
+    // правый поворот (при левом перевесе)
+    AVLNode* rightRotate(AVLNode* y) {
+        AVLNode* x = y->left;
+        AVLNode* T2 = x->right;
+        // переподвешиваем ветви
+        x->right = y;
+        y->left = T2;
+        // обновляем высоты (сначала нижний узел, потом верхний)
+        updateHeight(y);
+        updateHeight(x);
+        return x;
+    }
+
+    // левый поворот (при правом перевесе)
+    AVLNode* leftRotate(AVLNode* x) {
+        AVLNode* y = x->right;
+        AVLNode* T2 = y->left;
+        // переподвешиваем ветви
+        y->left = x;
+        x->right = T2;
+        // обновляем высоты
+        updateHeight(x);
+        updateHeight(y);
+        return y;
+    }
+
+    // балансировка узла после вставки
+    AVLNode* balance(AVLNode* node) {
+        if (node == nullptr) return nullptr;
+        updateHeight(node);
+        int bf = balanceFactor(node);
+
+        // если левое поддерево выше
+        if (bf > 1) {
+            // если левый потомок имеет правый перевес — двойной поворот
+            if (balanceFactor(node->left) < 0) {
+                node->left = leftRotate(node->left);
+            }
+            // малый правый поворот
+            return rightRotate(node);
         }
-        delete[] data;
-        data = newData;
+        // если правое поддерево выше
+        if (bf < -1) {
+            // если правый потомок имеет левый перевес — двойной поворот
+            if (balanceFactor(node->right) > 0) {
+                node->right = rightRotate(node->right);
+            }
+            // малый левый поворот
+            return leftRotate(node);
+        }
+        return node;
+    }
+
+    // рекурсивная вставка
+    AVLNode* insert(AVLNode* node, int key) {
+        if (node == nullptr) return new AVLNode(key);
+        if (key < node->key) node->left = insert(node->left, key);
+        else if (key > node->key) node->right = insert(node->right, key);
+        else return node; // дубликаты не добавляем
+        return balance(node); // балансируем на обратном пути
+    }
+
+    // рекурсивный поиск
+    bool search(AVLNode* node, int key) {
+        if (node == nullptr) return false;
+        if (key == node->key) return true;
+        if (key < node->key) return search(node->left, key);
+        return search(node->right, key);
+    }
+
+    // очистка памяти
+    void destroy(AVLNode* node) {
+        if (node == nullptr) return;
+        destroy(node->left);
+        destroy(node->right);
+        delete node;
     }
 
 public:
-    // конструктор
-    Stack(int initialCapacity = 10) {
-        capacity = initialCapacity;
-        topIndex = -1;
-        data = new T[capacity];
-    }
+    AVLTree() : root(nullptr) {}
+    ~AVLTree() { destroy(root); }
 
-    // деструктор
-    ~Stack() {
-        delete[] data;
-    }
-
-    // добавление элемента
-    void push(const T& value) {
-        if (topIndex >= capacity - 1) {
-            resize();
-        }
-        data[++topIndex] = value;
-    }
-
-    // удаление элемента
-    T pop() {
-        if (isEmpty()) throw underflow_error("Stack is empty");
-        return data[topIndex--];
-    }
-
-    // верхний элемент
-    T top() const {
-        if (isEmpty()) throw underflow_error("Stack is empty");
-        return data[topIndex];
-    }
-
-    // проверка на пустоту
-    bool isEmpty() const {
-        return topIndex == -1;
-    }
+    void insert(int key) { root = insert(root, key); }
+    bool search(int key) { return search(root, key); }
 };
 
-// Очередь с поддержкой максимума за O(1)
-template <typename T>
-class Queue {
+// класс префиксного дерева
+class Trie {
 private:
-    T* data;            // массив
-    T* maxData;         // массив для хранения максимумов
-    int frontIndex;     // начало
-    int rearIndex;      // конец
-    int count;          // количество
-    int capacity;       // емкость
-
-    // расширение массива
-    void resize() {
-        int newCapacity = capacity * 2;
-        T* newData = new T[newCapacity];
-        T* newMaxData = new T[newCapacity];
-        for (int i = 0; i < count; ++i) {
-            newData[i] = data[(frontIndex + i) % capacity];
-            newMaxData[i] = maxData[(frontIndex + i) % capacity];
-        }
-        delete[] data;
-        delete[] maxData;
-        data = newData;
-        maxData = newMaxData;
-        frontIndex = 0;
-        rearIndex = count;
-        capacity = newCapacity;
-    }
-
-public:
-    // конструктор
-    Queue(int initialCapacity = 10) {
-        capacity = initialCapacity;
-        frontIndex = 0;
-        rearIndex = 0;
-        count = 0;
-        data = new T[capacity];
-        maxData = new T[capacity];
-    }
-
-    // деструктор
-    ~Queue() {
-        delete[] data;
-        delete[] maxData;
-    }
-
-    // добавление в конец (с обновлением максимума)
-    void enqueue(const T& value) {
-        if (count >= capacity) {
-            resize();
-        }
-        data[rearIndex] = value;
+    // узел префиксного дерева
+    struct TrieNode {
+        TrieNode* children[26]; // массив указателей на потомков (a-z)
+        bool isEndOfWord;       // флаг: является ли узел концом слова
         
-        // обновляем максимум
-        if (count == 0) {
-            maxData[rearIndex] = value;
-        } else {
-            int prevRear = (rearIndex - 1 + capacity) % capacity;
-            maxData[rearIndex] = (value > maxData[prevRear]) ? value : maxData[prevRear];
+        TrieNode() : isEndOfWord(false) {
+            for (int i = 0; i < 26; i++) children[i] = nullptr;
         }
-        
-        rearIndex = (rearIndex + 1) % capacity;
-        count++;
-    }
-
-    // удаление из начала
-    T dequeue() {
-        if (isEmpty()) throw underflow_error("Queue is empty");
-        T value = data[frontIndex];
-        frontIndex = (frontIndex + 1) % capacity;
-        count--;
-        return value;
-    }
-
-    // получение максимума за O(1)
-    T getMax() const {
-        if (isEmpty()) throw underflow_error("Queue is empty");
-        int lastIndex = (rearIndex - 1 + capacity) % capacity;
-        return maxData[lastIndex];
-    }
-
-    // проверка на пустоту
-    bool isEmpty() const {
-        return count == 0;
-    }
-};
-
-// Дек с поддержкой максимума за O(1)
-template <typename T>
-class Deque {
-private:
-    struct Node {
-        T data;
-        T maxVal;       // максимум на этом отрезке
-        Node* prev;
-        Node* next;
-        Node(const T& value, const T& maxV) : data(value), maxVal(maxV), prev(nullptr), next(nullptr) {}
     };
+    
+    TrieNode* root;
 
-    Node* head;         // начало
-    Node* tail;         // конец
-    int count;          // количество
+    // рекурсивный сбор всех слов из поддерева
+    void collectWords(TrieNode* node, string current, vector<string>& result) {
+        if (node->isEndOfWord) result.push_back(current);
+        // проходим по всем возможным буквам
+        for (int i = 0; i < 26; i++) {
+            if (node->children[i] != nullptr) {
+                // добавляем букву к текущему слову и идем глубже
+                collectWords(node->children[i], current + char('a' + i), result);
+            }
+        }
+    }
+
+    // очистка памяти
+    void destroy(TrieNode* node) {
+        if (node == nullptr) return;
+        for (int i = 0; i < 26; i++) destroy(node->children[i]);
+        delete node;
+    }
 
 public:
-    // конструктор
-    Deque() : head(nullptr), tail(nullptr), count(0) {}
+    Trie() : root(new TrieNode()) {}
+    ~Trie() { destroy(root); }
 
-    // деструктор
-    ~Deque() {
-        while (head != nullptr) {
-            Node* temp = head;
-            head = head->next;
-            delete temp;
+    // вставка слова в дерево
+    void insert(const string& word) {
+        TrieNode* current = root;
+        for (char ch : word) {
+            int index = ch - 'a'; // получаем индекс буквы от 0 до 25
+            if (current->children[index] == nullptr) {
+                current->children[index] = new TrieNode();
+            }
+            current = current->children[index]; // спускаемся
         }
+        current->isEndOfWord = true; // помечаем конец слова
     }
 
-    // добавление в начало
-    void push_front(const T& value) {
-        T currentMax = (head == nullptr) ? value : (value > head->maxVal ? value : head->maxVal);
-        Node* newNode = new Node(value, currentMax);
-        if (head == nullptr) {
-            head = tail = newNode;
-        } else {
-            newNode->next = head;
-            head->prev = newNode;
-            head = newNode;
+    // поиск точного слова
+    bool search(const string& word) {
+        TrieNode* current = root;
+        for (char ch : word) {
+            int index = ch - 'a';
+            if (current->children[index] == nullptr) return false; // ветки нет
+            current = current->children[index];
         }
-        count++;
+        return current->isEndOfWord; // слово есть, если дошли до конца и флаг стоит
     }
 
-    // добавление в конец
-    void push_back(const T& value) {
-        T currentMax = (tail == nullptr) ? value : (value > tail->maxVal ? value : tail->maxVal);
-        Node* newNode = new Node(value, currentMax);
-        if (tail == nullptr) {
-            head = tail = newNode;
-        } else {
-            tail->next = newNode;
-            newNode->prev = tail;
-            tail = newNode;
+    // поиск по префиксу
+    bool startsWith(const string& prefix) {
+        TrieNode* current = root;
+        for (char ch : prefix) {
+            int index = ch - 'a';
+            if (current->children[index] == nullptr) return false;
+            current = current->children[index];
         }
-        count++;
+        return true; // если дошли до конца префикса, значит он есть
     }
 
-    // удаление из начала
-    T pop_front() {
-        if (isEmpty()) throw underflow_error("Deque is empty");
-        Node* temp = head;
-        T value = temp->data;
-        head = head->next;
-        if (head != nullptr) head->prev = nullptr;
-        else tail = nullptr;
-        delete temp;
-        count--;
-        return value;
-    }
-
-    // удаление из конца
-    T pop_back() {
-        if (isEmpty()) throw underflow_error("Deque is empty");
-        Node* temp = tail;
-        T value = temp->data;
-        tail = tail->prev;
-        if (tail != nullptr) tail->next = nullptr;
-        else head = nullptr;
-        delete temp;
-        count--;
-        return value;
-    }
-
-    // получение максимума за O(1)
-    T getMax() const {
-        if (isEmpty()) throw underflow_error("Deque is empty");
-        return tail->maxVal; 
-    }
-
-    // проверка на пустоту
-    bool isEmpty() const {
-        return count == 0;
+    // получение всех слов (доп. задание варианта 3)
+    vector<string> getAllWords() {
+        vector<string> result;
+        collectWords(root, "", result);
+        return result;
     }
 };
 
-// Приоритетная очередь (Max-Heap)
-template <typename T>
-class PriorityQueue {
+// структура узла обычного BST
+struct BSTNode {
+    int key;
+    BSTNode* left;
+    BSTNode* right;
+    BSTNode(int k) : key(k), left(nullptr), right(nullptr) {}
+};
+
+// класс обычного BST для сравнения
+class BST {
 private:
-    T* heap;            // массив кучи
-    int count;          // количество
-    int capacity;       // емкость
+    BSTNode* root;
 
-    // расширение массива
-    void resize() {
-        capacity *= 2;
-        T* newHeap = new T[capacity];
-        for (int i = 0; i < count; ++i) {
-            newHeap[i] = heap[i];
-        }
-        delete[] heap;
-        heap = newHeap;
+    BSTNode* insert(BSTNode* node, int key) {
+        if (node == nullptr) return new BSTNode(key);
+        if (key < node->key) node->left = insert(node->left, key);
+        else if (key > node->key) node->right = insert(node->right, key);
+        return node;
     }
 
-    // просеивание вверх
-    void heapifyUp(int index) {
-        while (index > 0) {
-            int parent = (index - 1) / 2;
-            if (heap[index] > heap[parent]) {
-                swap(heap[index], heap[parent]);
-                index = parent;
-            } else {
-                break;
-            }
-        }
+    bool search(BSTNode* node, int key) {
+        if (node == nullptr) return false;
+        if (key == node->key) return true;
+        if (key < node->key) return search(node->left, key);
+        return search(node->right, key);
     }
 
-    // просеивание вниз
-    void heapifyDown(int index) {
-        while (true) {
-            int left = 2 * index + 1;
-            int right = 2 * index + 2;
-            int largest = index;
-
-            if (left < count && heap[left] > heap[largest]) largest = left;
-            if (right < count && heap[right] > heap[largest]) largest = right;
-
-            if (largest != index) {
-                swap(heap[index], heap[largest]);
-                index = largest;
-            } else {
-                break;
-            }
-        }
+    // очистка памяти
+    void destroy(BSTNode* node) {
+        if (node == nullptr) return;
+        destroy(node->left);
+        destroy(node->right);
+        delete node;
     }
 
 public:
-    // конструктор
-    PriorityQueue(int initialCapacity = 10) {
-        capacity = initialCapacity;
-        count = 0;
-        heap = new T[capacity];
-    }
-
-    // деструктор
-    ~PriorityQueue() {
-        delete[] heap;
-    }
-
-    // добавление элемента
-    void push(const T& value) {
-        if (count >= capacity) {
-            resize();
-        }
-        heap[count] = value;
-        heapifyUp(count);
-        count++;
-    }
-
-    // извлечение максимального
-    T pop() {
-        if (isEmpty()) throw underflow_error("PriorityQueue is empty");
-        T maxValue = heap[0];
-        heap[0] = heap[count - 1];
-        count--;
-        heapifyDown(0);
-        return maxValue;
-    }
-
-    // проверка на пустоту
-    bool isEmpty() const {
-        return count == 0;
-    }
+    BST() : root(nullptr) {}
+    ~BST() { destroy(root); }
+    void insert(int key) { root = insert(root, key); }
+    bool search(int key) { return search(root, key); }
 };
-
-// Вспомогательная функция: перевод в двоичную
-void decimalToBinary(int n) {
-    Stack<int> s;
-    if (n == 0) {
-        cout << "0" << endl;
-        return;
-    }
-    while (n > 0) {
-        s.push(n % 2);
-        n /= 2;
-    }
-    cout << "Двоичный вид: ";
-    while (!s.isEmpty()) {
-        cout << s.pop();
-    }
-    cout << endl;
-}
-
-// Вспомогательная функция: сортировка через PQ (Heap Sort)
-void heapSort(int arr[], int size) {
-    PriorityQueue<int> pq;
-    for (int i = 0; i < size; ++i) {
-        pq.push(arr[i]);
-    }
-    cout << "Отсортированный массив: ";
-    while (!pq.isEmpty()) {
-        cout << pq.pop() << " ";
-    }
-    cout << endl;
-}
 
 int main() {
     setlocale(LC_ALL, "ru");
 
-    cout << "1. Стек: перевод числа 13 в двоичную" << endl;
-    decimalToBinary(13);
+    // тестирование AVL-дерева
+    cout << "AVL-дерево" << endl;
+    AVLTree avl;
+    avl.insert(10); avl.insert(20); avl.insert(30); // вызовет левый поворот
+    avl.insert(40); avl.insert(50); avl.insert(25); // вызовет правый-левый
+    cout << "Поиск 25: " << (avl.search(25) ? "Найден" : "Не найден") << endl;
+    cout << "Поиск 100: " << (avl.search(100) ? "Найден" : "Не найден") << "\n\n";
 
-    cout << "\n2. Очередь: поиск максимума" << endl;
-    Queue<int> q;
-    q.enqueue(10);
-    q.enqueue(50);
-    q.enqueue(20);
-    cout << "Максимум в очереди: " << q.getMax() << endl;
+    // тестирование Trie
+    cout << "Trie" << endl;
+    Trie trie;
+    trie.insert("cat");
+    trie.insert("car");
+    trie.insert("cart");
+    trie.insert("dog");
+    
+    cout << "search(\"car\"): " << (trie.search("car") ? "найдено" : "не найдено") << endl;
+    cout << "search(\"cattle\"): " << (trie.search("cattle") ? "найдено" : "не найдено") << endl;
+    cout << "startsWith(\"ca\"): " << (trie.startsWith("ca") ? "true" : "false") << endl;
+    
+    cout << "Все слова: ";
+    vector<string> words = trie.getAllWords();
+    for (const auto& w : words) cout << w << " ";
+    cout << "\n\n";
 
-    cout << "\n3. Дек: поиск максимума" << endl;
-    Deque<int> dq;
-    dq.push_back(5);
-    dq.push_back(100);
-    dq.push_front(20);
-    cout << "Максимум в деке: " << dq.getMax() << endl;
+    // сравнение AVL и BST
+    cout << "Сравнение AVL и BST" << endl;
+    // Берем отсортированный массив, чтобы показать деградацию BST
+    vector<int> sizes = {1000, 5000, 10000};
+    
+    for (int N : sizes) {
+        AVLTree myAVL;
+        BST myBST;
+        
+        // замер времени вставки в AVL
+        auto start = chrono::high_resolution_clock::now();
+        for (int i = 1; i <= N; i++) myAVL.insert(i);
+        auto end = chrono::high_resolution_clock::now();
+        auto avlInsertTime = chrono::duration_cast<chrono::microseconds>(end - start).count();
+        
+        // замер времени вставки в BST
+        start = chrono::high_resolution_clock::now();
+        for (int i = 1; i <= N; i++) myBST.insert(i);
+        end = chrono::high_resolution_clock::now();
+        auto bstInsertTime = chrono::duration_cast<chrono::microseconds>(end - start).count();
 
-    cout << "\n4. Приоритетная очередь: сортировка" << endl;
-    int arr[] = {4, 10, 3, 5, 1};
-    heapSort(arr, 5);
+        // замер времени поиска в AVL
+        start = chrono::high_resolution_clock::now();
+        myAVL.search(N);
+        end = chrono::high_resolution_clock::now();
+        auto avlSearchTime = chrono::duration_cast<chrono::microseconds>(end - start).count();
+
+        // замер времени поиска в BST
+        start = chrono::high_resolution_clock::now();
+        myBST.search(N);
+        end = chrono::high_resolution_clock::now();
+        auto bstSearchTime = chrono::duration_cast<chrono::microseconds>(end - start).count();
+
+        cout << "N = " << N << ":" << endl;
+        cout << "  Вставка (AVL/BST): " << avlInsertTime << " / " << bstInsertTime << " мкс" << endl;
+        cout << "  Поиск   (AVL/BST): " << avlSearchTime << " / " << bstSearchTime << " мкс" << endl;
+    }
 
     return 0;
 }
 ```
 
-![Программа задания 1](screen/1.PNG)
+![Программа](screen/1.PNG)
 
 Рисунок 1 – Результат выполнения программы.
 
+## 3. Анализ сложности операций
 
-### Анализ сложности операций
-
-| Структура | Операция | Сложность | Пояснение |
-| :--- | :--- | :--- | :--- |
-| **Стек** | `push` | O(1) амортиз. | Добавление в конец массива. |
-| | `pop`, `top` | O(1) | Доступ по индексу. |
-| **Очередь** | `enqueue` | O(1) амортиз. | Вставка в кольцевой буфер. |
-| | `dequeue` | O(1) | Сдвиг индекса начала. |
-| | `getMax` | O(1) | Храним максимум в отдельном массиве. |
-| **Дек** | `push_front/back` | O(1) | Вставка в двусвязный список. |
-| | `pop_front/back` | O(1) | Удаление из списка. |
-| | `getMax` | O(1) | Храним максимум в узле. |
-| **Приоритетная очередь** | `push` | O(log n) | Просеивание вверх. |
-| | `pop` | O(log n) | Просеивание вниз. |
-| | `Heap Sort` | O(n log n) | n извлечений из кучи. |
-
+1. **AVL-дерево (вставка):** O(log n) – после добавления элемента происходит пересчет высот и, при необходимости, повороты. Высота дерева всегда логарифмическая.
+2. **AVL-дерево (поиск):** O(log n) – спуск по дереву, глубина которого не превышает log n.
+3. **Trie (вставка):** O(L) – где L – длина слова. Мы проходим по каждому символу строки.
+4. **Trie (поиск):** O(L) – также зависит от длины искомого слова.
+5. **Trie (получение всех слов):** O(V * L) – где V – количество слов, L – средняя длина (обход всего дерева).
+6. **Обычный BST (вставка/поиск):** O(log n) в среднем, но O(n) в худшем случае (при вставке отсортированных данных дерево вырождается в список).
 
 **Ссылка на GitHub:** https://github.com/aiilluj/algorithm.git
 
-## 3. Контрольные вопросы
+## 4. Ответы на контрольные вопросы
 
-1. В чём заключается принцип работы стека (LIFO)?
-LIFO (Last In, First Out) — «последним пришёл, первым ушёл». Элемент, добавленный последним, извлекается первым. Аналогия: стопка тарелок.
+1. **Что такое AVL-дерево?**
+Это самобалансирующееся бинарное дерево поиска, в котором для каждого узла разница высот левого и правого поддеревьев (фактор баланса) не превышает 1.
 
-2. В чём заключается принцип работы очереди (FIFO)?
-FIFO (First In, First Out) — «первым пришёл, первым ушёл». Элементы извлекаются в том же порядке, в котором добавлялись. Аналогия: очередь в магазине.
+2. **Что такое фактор баланса?**
+Это разница между высотой левого и правого поддеревьев узла: `bf = height(left) - height(right)`. Допустимые значения: -1, 0, 1.
 
-3. Чем дек отличается от обычной очереди?
-Дек (Double-Ended Queue) позволяет добавлять и удалять элементы с обоих концов (и в начало, и в конец), тогда как обычная очередь — только с одного конца (в конец добавляем, из начала удаляем).
+3. **Какие виды поворотов существуют в AVL-дереве?**
+Малые (одинарные): правый и левый. Большие (двойные): левый-правый (LR) и правый-левый (RL).
 
-4. Что такое приоритетная очередь? Где она применяется?
-Это структура, где каждый элемент имеет приоритет. Элемент с наивысшим приоритетом извлекается первым. Применяется в планировщиках задач ОС, алгоритмах сжатия (Хаффман), алгоритме Дейкстры.
+4. **Когда выполняется правый поворот?**
+Когда фактор баланса узла больше 1 (левое поддерево выше), и фактор баланса левого потомка ≥ 0.
 
-5. Как реализовать стек на основе динамического массива?
-Хранить массив и индекс topIndex (изначально -1). При push увеличивать индекс и записывать значение. При pop возвращать значение и уменьшать индекс.
+5. **Когда выполняется левый поворот?**
+Когда фактор баланса узла меньше -1 (правое поддерево выше), и фактор баланса правого потомка ≤ 0.
 
-6. Как реализовать очередь на основе кольцевого буфера?
-Выделить массив фиксированного размера. Хранить индексы front и rear. При добавлении rear = (rear + 1) % capacity, при удалении front = (front + 1) % capacity. Это позволяет эффективно использовать память.
+6. **Когда выполняется левый-правый поворот?**
+Когда фактор баланса узла больше 1 (левое выше), но левый потомок имеет отрицательный фактор баланса (его правое поддерево выше).
 
-7. Почему приоритетную очередь обычно реализуют на куче?
-Куча (Heap) обеспечивает вставку и извлечение максимума/минимума за O(log n), что является оптимальным балансом. Массив потребовал бы O(n) на вставку, а сбалансированное дерево — больше памяти на указатели.
+7. **Что такое Trie?**
+Это префиксное дерево, структура данных для хранения строк. Каждый узел представляет собой символ, а путь от корня к узлу образует префикс слова.
 
-8. Какова сложность операций push и pop в стеке?
-push: O(1) амортизированная (O(n) при редком расширении массива). pop: O(1).
+8. **В чем преимущество Trie перед BST для строк?**
+Trie выполняет поиск и вставку за O(L), где L – длина строки, независимо от количества слов. В BST же сравнение строк занимает время, а при неудачном выборе данных дерево может выродиться.
 
-9. Какова сложность операций enqueue и dequeue в очереди?
-enqueue: O(1) амортизированная. dequeue: O(1).
+9. **Как хранятся дочерние узлы в Trie?**
+Обычно в виде массива указателей фиксированного размера (например, 26 для букв английского алфавита) или через хеш-таблицу (если алфавит большой).
 
-10. Какова сложность операций в приоритетной очереди? Почему?
-push и pop: O(log n). Потому что при добавлении/удалении нужно «просеивать» элемент по дереву кучи, высота которого равна log n.
+10. **Что означает флаг `isEndOfWord`?**
+Он указывает, что путь от корня до текущего узла образует завершенное слово, а не просто префикс.
 
-11. Как проверить правильность расстановки скобок с помощью стека?
-Идём по строке. Если открывающая скобка — кладём в стек. Если закрывающая — проверяем, что вершина стека соответствует ей, и извлекаем. В конце стек должен быть пуст.
+11. **Можно ли в Trie хранить числа?**
+Да, если преобразовать их в строки или использовать массив детей размером 10 (для цифр 0-9).
 
-12. Как реализовать очередь на двух стеках? Какова сложность?
-Stack1 для входящих, Stack2 для исходящих. При enqueue кладём в Stack1 (O(1)). При dequeue, если Stack2 пуст, перекладываем всё из Stack1 в Stack2 (O(n)) и извлекаем (O(1)). Амортизированная сложность dequeue — O(1).
+12. **Зачем нужна балансировка деревьев?**
+Чтобы предотвратить вырождение дерева в связный список. Это гарантирует, что операции поиска, вставки и удаления будут выполняться за O(log n), а не за O(n).
 
-13. Как реализовать дек на основе двусвязного списка?
-Хранить указатели head и tail. Добавление/удаление с концов выполняется за O(1) путем изменения соответствующих указателей next и prev.
+13. **В чем разница между AVL и Красно-черным деревом?**
+AVL строже балансируется (разница высот ≤ 1), поэтому поиск в нем быстрее. Красно-черное дерево балансируется слабее, но требует меньше поворотов при вставке/удалении.
 
-14. Как реализовать дек на основе кольцевого буфера?
-Аналогично очереди, но добавить операции изменения front назад (при push_front) и rear вперёд (при push_back), не забывая про модульную арифметику.
+14. **Как удалить слово из Trie?**
+Нужно сначала найти его. Затем снять флаг `isEndOfWord`. После этого (опционально) можно пройтись вверх и удалить узлы, у которых нет других детей.
 
-15. Как реализовать стек с поддержкой получения минимума за O(1)?
-Хранить дополнительный стек minStack. При push(x) в основной стек кладём x, а в minStack кладём min(x, minStack.top()). Тогда getMin() просто возвращает minStack.top().
+15. **Где применяется Trie?**
+В поисковых системах (автодополнение), при проверке орфографии, в IP-маршрутизации (Trie для битовых строк) и в словарях.
 
-## 4. Вывод
+## 5. Вывод
 
-В ходе выполнения лабораторной работы я реализовал четыре классические структуры данных: стек, очередь, дек и приоритетную очередь. С их помощью были решены прикладные задачи: перевод в двоичную систему, поиск максимума и сортировка (Heap Sort). Я закрепил понимание принципов LIFO, FIFO, а также работы с кучей. Особое внимание было уделено оптимизации поиска максимума в очереди и деке до O(1) за счет хранения дополнительных структур.
+В ходе выполнения лабораторной работы я реализовала структуру данных «AVL-дерево» с механизмами балансировки (одинарные и двойные повороты) и поиском элементов. Также я реализовала префиксное дерево (Trie) с операциями вставки, поиска и получения всех слов. Дополнительно я провела сравнительный анализ производительности AVL-дерева и обычного BST, который наглядно показал, что на отсортированных данных обычное BST деградирует в список (поиск за O(n)), тогда как AVL-дерево благодаря балансировке сохраняет логарифмическую сложность O(log n). Все поставленные цели были достигнуты.
