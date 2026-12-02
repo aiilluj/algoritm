@@ -4,11 +4,11 @@
 Институт информационных технологий и кибербезопасности
 Кафедра программной инженерии
 
-# Отчет по лабораторной работе № 5
+# Отчет по лабораторной работе № 11
 
 **Вариант 3**
 
-**Тема:** «Стек, очередь, дек, приоритетная очередь»
+**Тема:** «Представление графов. DFS и BFS»
 
 **Дисциплина:** «Алгоритмы и структуры данных»
 
@@ -25,492 +25,240 @@
 
 ---
 
-## Цели работы
+## 1. Цели работы
 
-1. Реализовать основные линейные структуры данных: стек, очередь, дек и приоритетную очередь
-2. Освоить принципы LIFO (стек) и FIFO (очередь)
-3. Научиться реализовывать эти структуры на основе динамического массива и связного списка
-4. Изучить применение стека для решения задач (проверка скобок, обратная польская запись)
-5. Реализовать приоритетную очередь на основе кучи (heap)
+1. Изучить способы представления графов в памяти компьютера: матрица смежности и список смежности.
+2. Освоить алгоритмы обхода графа: поиск в глубину (DFS) и поиск в ширину (BFS).
+3. Научиться применять DFS и BFS для решения практических задач (поиск компонент связности, кратчайших путей).
+4. Проанализировать сложность алгоритмов для разных способов представления графа.
+5. Сравнить эффективность матрицы смежности и списка смежности.
 
+## 2. Индивидуальное задание
 
-## Индивидуальное задание
-
-**Задание варианта:** необходимо реализовать 4 структуры данных и решить с их помощью следующие задачи:
-
-1. Стек: Перевести число из десятичной системы в двоичную.
-2. Очередь: Найти максимальный элемент в очереди за O(1).
-3. Дек: Найти максимальный элемент в деке за O(1).
-4. Приоритетная очередь: Сортировка с помощью приоритетной очереди (Heap Sort).
+1. **Часть 1 (Представление графов):** Список смежности. Тип графа: ориентированный. Без весов.
+2. **Часть 2 (Обход графов):** DFS (рекурсивный), BFS. Задача: найти компоненты связности.
 
 ### Решение
 
 ```cpp
 #include <iostream>
-#include <stdexcept>
-
+#include <vector>
+#include <queue>
+#include <algorithm>
 using namespace std;
 
-// Стек
-template <typename T>
-class Stack {
+// Класс ориентированного графа на основе списка смежности
+class Graph {
 private:
-    T* data;        // массив
-    int topIndex;   // индекс вершины
-    int capacity;   // емкость
+    int V; // количество вершин
+    vector<vector<int>> adj; // список смежности
 
-    // расширение массива
-    void resize() {
-        capacity *= 2;
-        T* newData = new T[capacity];
-        for (int i = 0; i <= topIndex; ++i) {
-            newData[i] = data[i];
-        }
-        delete[] data;
-        data = newData;
-    }
-
-public:
-    // конструктор
-    Stack(int initialCapacity = 10) {
-        capacity = initialCapacity;
-        topIndex = -1;
-        data = new T[capacity];
-    }
-
-    // деструктор
-    ~Stack() {
-        delete[] data;
-    }
-
-    // добавление элемента
-    void push(const T& value) {
-        if (topIndex >= capacity - 1) {
-            resize();
-        }
-        data[++topIndex] = value;
-    }
-
-    // удаление элемента
-    T pop() {
-        if (isEmpty()) throw underflow_error("Stack is empty");
-        return data[topIndex--];
-    }
-
-    // верхний элемент
-    T top() const {
-        if (isEmpty()) throw underflow_error("Stack is empty");
-        return data[topIndex];
-    }
-
-    // проверка на пустоту
-    bool isEmpty() const {
-        return topIndex == -1;
-    }
-};
-
-// Очередь с поддержкой максимума за O(1)
-template <typename T>
-class Queue {
-private:
-    T* data;            // массив
-    T* maxData;         // массив для хранения максимумов
-    int frontIndex;     // начало
-    int rearIndex;      // конец
-    int count;          // количество
-    int capacity;       // емкость
-
-    // расширение массива
-    void resize() {
-        int newCapacity = capacity * 2;
-        T* newData = new T[newCapacity];
-        T* newMaxData = new T[newCapacity];
-        for (int i = 0; i < count; ++i) {
-            newData[i] = data[(frontIndex + i) % capacity];
-            newMaxData[i] = maxData[(frontIndex + i) % capacity];
-        }
-        delete[] data;
-        delete[] maxData;
-        data = newData;
-        maxData = newMaxData;
-        frontIndex = 0;
-        rearIndex = count;
-        capacity = newCapacity;
-    }
-
-public:
-    // конструктор
-    Queue(int initialCapacity = 10) {
-        capacity = initialCapacity;
-        frontIndex = 0;
-        rearIndex = 0;
-        count = 0;
-        data = new T[capacity];
-        maxData = new T[capacity];
-    }
-
-    // деструктор
-    ~Queue() {
-        delete[] data;
-        delete[] maxData;
-    }
-
-    // добавление в конец (с обновлением максимума)
-    void enqueue(const T& value) {
-        if (count >= capacity) {
-            resize();
-        }
-        data[rearIndex] = value;
+    // Вспомогательный метод для рекурсивного DFS
+    void DFS_util(int v, vector<bool>& visited) {
+        visited[v] = true;
+        cout << v << " ";
         
-        // обновляем максимум
-        if (count == 0) {
-            maxData[rearIndex] = value;
-        } else {
-            int prevRear = (rearIndex - 1 + capacity) % capacity;
-            maxData[rearIndex] = (value > maxData[prevRear]) ? value : maxData[prevRear];
+        // Идем вглубь по всем соседям, в которых еще не были
+        for (int u : adj[v]) {
+            if (!visited[u]) DFS_util(u, visited);
         }
-        
-        rearIndex = (rearIndex + 1) % capacity;
-        count++;
     }
-
-    // удаление из начала
-    T dequeue() {
-        if (isEmpty()) throw underflow_error("Queue is empty");
-        T value = data[frontIndex];
-        frontIndex = (frontIndex + 1) % capacity;
-        count--;
-        return value;
-    }
-
-    // получение максимума за O(1)
-    T getMax() const {
-        if (isEmpty()) throw underflow_error("Queue is empty");
-        int lastIndex = (rearIndex - 1 + capacity) % capacity;
-        return maxData[lastIndex];
-    }
-
-    // проверка на пустоту
-    bool isEmpty() const {
-        return count == 0;
-    }
-};
-
-// Дек с поддержкой максимума за O(1)
-template <typename T>
-class Deque {
-private:
-    struct Node {
-        T data;
-        T maxVal;       // максимум на этом отрезке
-        Node* prev;
-        Node* next;
-        Node(const T& value, const T& maxV) : data(value), maxVal(maxV), prev(nullptr), next(nullptr) {}
-    };
-
-    Node* head;         // начало
-    Node* tail;         // конец
-    int count;          // количество
 
 public:
-    // конструктор
-    Deque() : head(nullptr), tail(nullptr), count(0) {}
-
-    // деструктор
-    ~Deque() {
-        while (head != nullptr) {
-            Node* temp = head;
-            head = head->next;
-            delete temp;
-        }
+    Graph(int vertices) : V(vertices) { 
+        adj.resize(V); 
     }
 
-    // добавление в начало
-    void push_front(const T& value) {
-        T currentMax = (head == nullptr) ? value : (value > head->maxVal ? value : head->maxVal);
-        Node* newNode = new Node(value, currentMax);
-        if (head == nullptr) {
-            head = tail = newNode;
-        } else {
-            newNode->next = head;
-            head->prev = newNode;
-            head = newNode;
-        }
-        count++;
+    // Добавление ориентированного ребра
+    void addEdge(int u, int v) {
+        adj[u].push_back(v);
     }
 
-    // добавление в конец
-    void push_back(const T& value) {
-        T currentMax = (tail == nullptr) ? value : (value > tail->maxVal ? value : tail->maxVal);
-        Node* newNode = new Node(value, currentMax);
-        if (tail == nullptr) {
-            head = tail = newNode;
-        } else {
-            tail->next = newNode;
-            newNode->prev = tail;
-            tail = newNode;
-        }
-        count++;
+    // Обход в глубину (DFS) с выводом порядка
+    void DFS(int start) {
+        vector<bool> visited(V, false);
+        cout << "DFS от " << start << ": ";
+        DFS_util(start, visited);
+        cout << endl;
     }
 
-    // удаление из начала
-    T pop_front() {
-        if (isEmpty()) throw underflow_error("Deque is empty");
-        Node* temp = head;
-        T value = temp->data;
-        head = head->next;
-        if (head != nullptr) head->prev = nullptr;
-        else tail = nullptr;
-        delete temp;
-        count--;
-        return value;
-    }
+    // Обход в ширину (BFS) с выводом порядка
+    void BFS(int start) {
+        vector<bool> visited(V, false);
+        queue<int> q;
+        
+        visited[start] = true;
+        q.push(start);
 
-    // удаление из конца
-    T pop_back() {
-        if (isEmpty()) throw underflow_error("Deque is empty");
-        Node* temp = tail;
-        T value = temp->data;
-        tail = tail->prev;
-        if (tail != nullptr) tail->next = nullptr;
-        else head = nullptr;
-        delete temp;
-        count--;
-        return value;
-    }
-
-    // получение максимума за O(1)
-    T getMax() const {
-        if (isEmpty()) throw underflow_error("Deque is empty");
-        return tail->maxVal; 
-    }
-
-    // проверка на пустоту
-    bool isEmpty() const {
-        return count == 0;
-    }
-};
-
-// Приоритетная очередь (Max-Heap)
-template <typename T>
-class PriorityQueue {
-private:
-    T* heap;            // массив кучи
-    int count;          // количество
-    int capacity;       // емкость
-
-    // расширение массива
-    void resize() {
-        capacity *= 2;
-        T* newHeap = new T[capacity];
-        for (int i = 0; i < count; ++i) {
-            newHeap[i] = heap[i];
-        }
-        delete[] heap;
-        heap = newHeap;
-    }
-
-    // просеивание вверх
-    void heapifyUp(int index) {
-        while (index > 0) {
-            int parent = (index - 1) / 2;
-            if (heap[index] > heap[parent]) {
-                swap(heap[index], heap[parent]);
-                index = parent;
-            } else {
-                break;
+        cout << "BFS от " << start << ": ";
+        while (!q.empty()) {
+            int v = q.front(); // берем первый элемент из очереди
+            q.pop();
+            cout << v << " ";
+            
+            // Добавляем в очередь всех непосещенных соседей
+            for (int u : adj[v]) {
+                if (!visited[u]) {
+                    visited[u] = true;
+                    q.push(u);
+                }
             }
         }
+        cout << endl;
     }
 
-    // просеивание вниз
-    void heapifyDown(int index) {
-        while (true) {
-            int left = 2 * index + 1;
-            int right = 2 * index + 2;
-            int largest = index;
-
-            if (left < count && heap[left] > heap[largest]) largest = left;
-            if (right < count && heap[right] > heap[largest]) largest = right;
-
-            if (largest != index) {
-                swap(heap[index], heap[largest]);
-                index = largest;
-            } else {
-                break;
+    // Поиск компонент связности
+    void findComponents() {
+        vector<bool> visited(V, false);
+        int count = 0;
+        cout << "Компоненты связности:" << endl;
+        
+        // Перебираем все вершины. Если вершина не посещена — начинаем новую компоненту
+        for (int i = 0; i < V; i++) {
+            if (!visited[i]) {
+                count++;
+                cout << "Компонента " << count << ": ";
+                DFS_util(i, visited);
+                cout << endl;
             }
         }
+        cout << "Всего компонент: " << count << "\n\n";
     }
 
-public:
-    // конструктор
-    PriorityQueue(int initialCapacity = 10) {
-        capacity = initialCapacity;
-        count = 0;
-        heap = new T[capacity];
-    }
+    // Поиск кратчайшего пути в невзвешенном графе с помощью BFS
+    void shortestPath(int start, int end) {
+        vector<int> dist(V, -1); // массив расстояний (-1 означает, что не посещали)
+        vector<int> prev(V, -1); // массив предков (чтобы потом восстановить путь)
+        queue<int> q;
 
-    // деструктор
-    ~PriorityQueue() {
-        delete[] heap;
-    }
+        dist[start] = 0; // расстояние до старта равно 0
+        q.push(start);
 
-    // добавление элемента
-    void push(const T& value) {
-        if (count >= capacity) {
-            resize();
+        // Стандартный BFS
+        while (!q.empty()) {
+            int v = q.front();
+            q.pop();
+            if (v == end) break; // если дошли до цели, дальше искать нет смысла
+
+            for (int u : adj[v]) {
+                if (dist[u] == -1) { // если соседа еще не посещали
+                    dist[u] = dist[v] + 1; // расстояние на 1 больше
+                    prev[u] = v;           // запоминаем, откуда пришли
+                    q.push(u);
+                }
+            }
         }
-        heap[count] = value;
-        heapifyUp(count);
-        count++;
-    }
 
-    // извлечение максимального
-    T pop() {
-        if (isEmpty()) throw underflow_error("PriorityQueue is empty");
-        T maxValue = heap[0];
-        heap[0] = heap[count - 1];
-        count--;
-        heapifyDown(0);
-        return maxValue;
-    }
+        if (dist[end] == -1) {
+            cout << "Пути от " << start << " до " << end << " не существует." << endl;
+            return;
+        }
 
-    // проверка на пустоту
-    bool isEmpty() const {
-        return count == 0;
+        // Восстановление пути "с конца": идем от end к start по массиву prev
+        vector<int> path;
+        for (int v = end; v != -1; v = prev[v]) {
+            path.push_back(v);
+        }
+        reverse(path.begin(), path.end()); // разворачиваем, чтобы путь был от start к end
+
+        cout << "Кратчайший путь от " << start << " до " << end << ": ";
+        for (int i = 0; i < path.size(); i++) {
+            cout << path[i];
+            if (i < path.size() - 1) cout << " -> ";
+        }
+        cout << " (длина: " << dist[end] << ")" << endl;
     }
 };
-
-// Вспомогательная функция: перевод в двоичную
-void decimalToBinary(int n) {
-    Stack<int> s;
-    if (n == 0) {
-        cout << "0" << endl;
-        return;
-    }
-    while (n > 0) {
-        s.push(n % 2);
-        n /= 2;
-    }
-    cout << "Двоичный вид: ";
-    while (!s.isEmpty()) {
-        cout << s.pop();
-    }
-    cout << endl;
-}
-
-// Вспомогательная функция: сортировка через PQ (Heap Sort)
-void heapSort(int arr[], int size) {
-    PriorityQueue<int> pq;
-    for (int i = 0; i < size; ++i) {
-        pq.push(arr[i]);
-    }
-    cout << "Отсортированный массив: ";
-    while (!pq.isEmpty()) {
-        cout << pq.pop() << " ";
-    }
-    cout << endl;
-}
 
 int main() {
     setlocale(LC_ALL, "ru");
 
-    cout << "1. Стек: перевод числа 13 в двоичную" << endl;
-    decimalToBinary(13);
+    // 1. Создаем граф (7 вершин, 0-6)
+    Graph g(7); 
+    g.addEdge(0, 1);
+    g.addEdge(1, 2);
+    g.addEdge(2, 3);
+    g.addEdge(4, 3);
+    g.addEdge(5, 0);
+    g.addEdge(5, 4);
+    g.addEdge(6, 4);
 
-    cout << "\n2. Очередь: поиск максимума" << endl;
-    Queue<int> q;
-    q.enqueue(10);
-    q.enqueue(50);
-    q.enqueue(20);
-    cout << "Максимум в очереди: " << q.getMax() << endl;
+    // 2. Выполняем обходы графа
+    g.DFS(0);
+    g.BFS(0);
+    cout << endl;
 
-    cout << "\n3. Дек: поиск максимума" << endl;
-    Deque<int> dq;
-    dq.push_back(5);
-    dq.push_back(100);
-    dq.push_front(20);
-    cout << "Максимум в деке: " << dq.getMax() << endl;
+    // 3. Находим все компоненты связности
+    g.findComponents();
 
-    cout << "\n4. Приоритетная очередь: сортировка" << endl;
-    int arr[] = {4, 10, 3, 5, 1};
-    heapSort(arr, 5);
+    // 4. Ищем кратчайший путь (от вершины 5 до 2)
+    g.shortestPath(5, 2);
 
     return 0;
 }
 ```
 
-![Программа задания 1](screen/1.PNG)
+![Программа](screen/1.PNG)
 
 Рисунок 1 – Результат выполнения программы.
 
+## 3. Анализ сложности операций
 
-### Анализ сложности операций
-
-| Структура | Операция | Сложность | Пояснение |
-| :--- | :--- | :--- | :--- |
-| **Стек** | `push` | O(1) амортиз. | Добавление в конец массива. |
-| | `pop`, `top` | O(1) | Доступ по индексу. |
-| **Очередь** | `enqueue` | O(1) амортиз. | Вставка в кольцевой буфер. |
-| | `dequeue` | O(1) | Сдвиг индекса начала. |
-| | `getMax` | O(1) | Храним максимум в отдельном массиве. |
-| **Дек** | `push_front/back` | O(1) | Вставка в двусвязный список. |
-| | `pop_front/back` | O(1) | Удаление из списка. |
-| | `getMax` | O(1) | Храним максимум в узле. |
-| **Приоритетная очередь** | `push` | O(log n) | Просеивание вверх. |
-| | `pop` | O(log n) | Просеивание вниз. |
-| | `Heap Sort` | O(n log n) | n извлечений из кучи. |
-
+1. **Список смежности (вставка ребра):** O(1) – добавление в конец вектора `push_back`.
+2. **Список смежности (удаление ребра):** O(deg(v)) – поиск и удаление элемента из вектора.
+3. **DFS (обход в глубину):** O(V + E) – где V – количество вершин, E – количество ребер. Мы посещаем каждую вершину и проходим по каждому ребру один раз.
+4. **BFS (обход в ширину):** O(V + E) – аналогично DFS, используется очередь.
+5. **Поиск компонент связности:** O(V + E) – мы запускаем DFS от каждой непосещенной вершины. Суммарно обход всех компонент займет O(V + E).
 
 **Ссылка на GitHub:** https://github.com/aiilluj/algorithm.git
 
-## 3. Контрольные вопросы
+## 4. Ответы на контрольные вопросы
 
-1. В чём заключается принцип работы стека (LIFO)?
-LIFO (Last In, First Out) — «последним пришёл, первым ушёл». Элемент, добавленный последним, извлекается первым. Аналогия: стопка тарелок.
+1. **Что такое граф? Из чего он состоит?**
+Граф – это структура данных, состоящая из множества вершин (узлов) и множества ребер (связей между ними).
 
-2. В чём заключается принцип работы очереди (FIFO)?
-FIFO (First In, First Out) — «первым пришёл, первым ушёл». Элементы извлекаются в том же порядке, в котором добавлялись. Аналогия: очередь в магазине.
+2. **Чем отличается ориентированный граф от неориентированного?**
+В ориентированном графе ребра имеют направление (из одной вершины в другую), в неориентированном – нет (ребро соединяет вершины в обе стороны).
 
-3. Чем дек отличается от обычной очереди?
-Дек (Double-Ended Queue) позволяет добавлять и удалять элементы с обоих концов (и в начало, и в конец), тогда как обычная очередь — только с одного конца (в конец добавляем, из начала удаляем).
+3. **Что такое матрица смежности? В чем ее плюсы и минусы?**
+Это квадратная матрица VxV, где `1` означает наличие ребра. Плюс: проверка наличия ребра за O(1). Минус: занимает O(V²) памяти даже для разреженных графов.
 
-4. Что такое приоритетная очередь? Где она применяется?
-Это структура, где каждый элемент имеет приоритет. Элемент с наивысшим приоритетом извлекается первым. Применяется в планировщиках задач ОС, алгоритмах сжатия (Хаффман), алгоритме Дейкстры.
+4. **Что такое список смежности? В чем его плюсы и минусы?**
+Это массив списков, где для каждой вершины хранятся только её соседи. Плюс: занимает O(V + E) памяти (эффективно для разреженных графов). Минус: проверка наличия ребра требует O(deg(v)) времени.
 
-5. Как реализовать стек на основе динамического массива?
-Хранить массив и индекс topIndex (изначально -1). При push увеличивать индекс и записывать значение. При pop возвращать значение и уменьшать индекс.
+5. **В чем суть алгоритма DFS (поиск в глубину)?**
+Алгоритм идет по графу «как можно глубже», пока не зайдет в тупик, затем возвращается и пробует другие пути. Реализуется с помощью рекурсии или стека.
 
-6. Как реализовать очередь на основе кольцевого буфера?
-Выделить массив фиксированного размера. Хранить индексы front и rear. При добавлении rear = (rear + 1) % capacity, при удалении front = (front + 1) % capacity. Это позволяет эффективно использовать память.
+6. **В чем суть алгоритма BFS (поиск в ширину)?**
+Алгоритм посещает сначала всех соседей текущей вершины, затем соседей соседей и т.д. (обход по уровням). Реализуется с помощью очереди.
 
-7. Почему приоритетную очередь обычно реализуют на куче?
-Куча (Heap) обеспечивает вставку и извлечение максимума/минимума за O(log n), что является оптимальным балансом. Массив потребовал бы O(n) на вставку, а сбалансированное дерево — больше памяти на указатели.
+7. **Какая структура данных используется для BFS?**
+Очередь (Queue).
 
-8. Какова сложность операций push и pop в стеке?
-push: O(1) амортизированная (O(n) при редком расширении массива). pop: O(1).
+8. **Какая структура данных используется для итеративного DFS?**
+Стек (Stack).
 
-9. Какова сложность операций enqueue и dequeue в очереди?
-enqueue: O(1) амортизированная. dequeue: O(1).
+9. **Какова сложность обходов DFS и BFS для списка смежности?**
+O(V + E), где V – вершины, E – ребра.
 
-10. Какова сложность операций в приоритетной очереди? Почему?
-push и pop: O(log n). Потому что при добавлении/удалении нужно «просеивать» элемент по дереву кучи, высота которого равна log n.
+10. **Какова сложность обходов DFS и BFS для матрицы смежности?**
+O(V²), так как для каждой вершины мы вынуждены просматривать всю строку матрицы, чтобы найти соседей.
 
-11. Как проверить правильность расстановки скобок с помощью стека?
-Идём по строке. Если открывающая скобка — кладём в стек. Если закрывающая — проверяем, что вершина стека соответствует ей, и извлекаем. В конце стек должен быть пуст.
+11. **Как с помощью DFS найти компоненты связности?**
+Нужно запустить цикл по всем вершинам. Если вершина не посещена, запускаем от неё DFS. Все вершины, которые обойдёт этот вызов DFS, и есть одна компонента связности. Счетчик таких запусков равен числу компонент.
 
-12. Как реализовать очередь на двух стеках? Какова сложность?
-Stack1 для входящих, Stack2 для исходящих. При enqueue кладём в Stack1 (O(1)). При dequeue, если Stack2 пуст, перекладываем всё из Stack1 в Stack2 (O(n)) и извлекаем (O(1)). Амортизированная сложность dequeue — O(1).
+12. **Как найти кратчайший путь в невзвешенном графе?**
+С помощью BFS. При обходе запоминаем для каждой вершины расстояние от стартовой и «родителя» (из какой вершины пришли). В конце восстанавливаем путь по родителям.
 
-13. Как реализовать дек на основе двусвязного списка?
-Хранить указатели head и tail. Добавление/удаление с концов выполняется за O(1) путем изменения соответствующих указателей next и prev.
+13. **Как проверить граф на наличие цикла?**
+Для неориентированного: если при обходе DFS мы встречаем уже посещенного соседа (и это не родитель), значит есть цикл. Для ориентированного (DFS): если встречаем вершину, которая сейчас находится в стеке рекурсии.
 
-14. Как реализовать дек на основе кольцевого буфера?
-Аналогично очереди, но добавить операции изменения front назад (при push_front) и rear вперёд (при push_back), не забывая про модульную арифметику.
+14. **Для чего используется топологическая сортировка?**
+Для упорядочивания вершин ориентированного ациклического графа (DAG) так, чтобы для любого ребра `u -> v` вершина `u` шла перед `v`. Применяется в планировании задач.
 
-15. Как реализовать стек с поддержкой получения минимума за O(1)?
-Хранить дополнительный стек minStack. При push(x) в основной стек кладём x, а в minStack кладём min(x, minStack.top()). Тогда getMin() просто возвращает minStack.top().
+15. **Что такое связный граф?**
+Неориентированный граф называется связным, если между любой парой вершин существует путь. Для ориентированного есть понятие сильно связного (путь есть в обе стороны) и слабо связного (если заменить ребра на неориентированные, граф станет связным).
 
-## 4. Вывод
+## 5. Вывод
 
-В ходе выполнения лабораторной работы я реализовал четыре классические структуры данных: стек, очередь, дек и приоритетную очередь. С их помощью были решены прикладные задачи: перевод в двоичную систему, поиск максимума и сортировка (Heap Sort). Я закрепил понимание принципов LIFO, FIFO, а также работы с кучей. Особое внимание было уделено оптимизации поиска максимума в очереди и деке до O(1) за счет хранения дополнительных структур.
+В ходе выполнения лабораторной работы я реализовала структуру данных «ориентированный граф» на основе списка смежности. Также я реализовала алгоритмы обхода графа: поиск в ширину (BFS) и поиск в глубину (DFS). С их помощью я решила задачу поиска компонент связности. Я закрепила навыки работы с рекурсией, очередями и векторами, а также проанализировала сложность алгоритмов на графах. 
